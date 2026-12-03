@@ -1,4 +1,4 @@
-FROM maven:3.9-eclipse-temurin-21 AS build
+﻿FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
 COPY pom.xml .
 RUN mvn -B dependency:go-offline
@@ -10,4 +10,4 @@ WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
 ENV SPRING_PROFILES_ACTIVE=demo
 EXPOSE 8080
-ENTRYPOINT ["sh", "-c", "java -Xmx350m -Dspring.profiles.active= -jar app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java -Xmx350m -Dspring.profiles.active= -Dserver.port= -jar app.jar"]
