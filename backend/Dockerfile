@@ -10,4 +10,4 @@ WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
 ENV SPRING_PROFILES_ACTIVE=demo
 EXPOSE 8080
-ENTRYPOINT ["sh", "-c", "exec java -Xmx350m -Dspring.profiles.active= -Dserver.port= -jar app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java -Xmx350m -Dspring.profiles.active=${SPRING_PROFILES_ACTIVE:-demo} -Dserver.port=${PORT:-8080} -jar app.jar"]
