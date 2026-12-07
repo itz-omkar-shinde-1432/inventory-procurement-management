@@ -1,166 +1,549 @@
-# Maestro Intellect Inventory & Procurement
+<div align="center">
 
-A full-stack inventory and procurement application for **Maestro Intellect Pvt. Ltd.** The existing React/Vite frontend has been retained and connected to a Spring Boot REST API backed by MySQL. Products, suppliers, stock, purchase orders and dashboard metrics are persisted in the database; the application does not populate demo records or use hard-coded dashboard totals.
+# SupplyTrack
 
-## Technology stack
+### Inventory & Procurement Management System
 
-- **Frontend:** React 18, JavaScript, React Router, Vite, CSS
-- **Backend:** Java 21, Spring Boot 3, Spring Web, Spring Data JPA, Hibernate, Bean Validation
-- **Database:** MySQL 8+
-- **Build tools:** npm and Maven
+A full-stack application for managing products, suppliers, warehouse stock, and purchase orders from one workspace.
+
+<br/>
+
+![React](https://img.shields.io/badge/Frontend-React_18-149ECA?style=flat-square&logo=react&logoColor=white)
+![Java](https://img.shields.io/badge/Java-21-ED8B00?style=flat-square&logo=openjdk&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Backend-Spring_Boot_3-6DB33F?style=flat-square&logo=springboot&logoColor=white)
+![Database](https://img.shields.io/badge/Database-H2_%2F_MySQL-4479A1?style=flat-square&logo=mysql&logoColor=white)
+![Build](https://img.shields.io/badge/Build-Maven_%7C_Vite-6C5CE7?style=flat-square)
+
+</div>
+
+---
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Features](#features)
+- [Application Preview](#application-preview)
+- [Architecture](#architecture)
+- [Technology Stack](#technology-stack)
+- [Application Workflow](#application-workflow)
+- [Project Structure](#project-structure)
+- [Database Configuration](#database-configuration)
+- [Getting Started](#getting-started)
+- [REST API Reference](#rest-api-reference)
+- [Validation and Error Handling](#validation-and-error-handling)
+- [Testing](#testing)
+- [Known Limitations](#known-limitations)
+
+---
+
+## Overview
+
+**SupplyTrack** is a full-stack inventory and procurement management application built to help a business maintain product records, manage suppliers, monitor stock across multiple warehouses, and track purchase orders.
+
+The application brings these operations together in one interface. Dashboard metrics are calculated from database records, while inventory changes and purchase-order receipts are handled by the backend.
+
+### What it helps manage
+
+| Area | Purpose |
+|---|---|
+| Products | Maintain product details, SKU, category, price, minimum stock, and supplier |
+| Inventory | View stock by product and warehouse; record stock-in and stock-out adjustments |
+| Suppliers | Maintain supplier and contact information |
+| Purchase Orders | Create and track orders through their delivery lifecycle |
+| Dashboard | Review stock levels, low-stock items, suppliers, orders, and recent activity |
+
+---
+
+## Features
+
+<details open>
+<summary><strong>Dashboard and monitoring</strong></summary>
+
+- Product count and total available stock.
+- Low-stock product count based on minimum stock levels.
+- Supplier and purchase-order counts.
+- Pending-order count.
+- Low-stock alerts by warehouse.
+- Recent inventory movement information.
+- Stock overview across locations.
+
+</details>
+
+<details>
+<summary><strong>Product management</strong></summary>
+
+- Create, view, search, filter, update, and delete products.
+- Store SKU, product name, category, unit price, and minimum stock.
+- Optionally associate a product with a supplier.
+- Add opening stock and assign it to a warehouse.
+- Prevent duplicate SKUs.
+- Protect products that are referenced by purchase-order history.
+
+</details>
+
+<details>
+<summary><strong>Inventory management</strong></summary>
+
+- View product quantities by warehouse.
+- Record stock-in and stock-out adjustments.
+- Prevent stock from becoming negative.
+- Track inventory changes through stock-movement records.
+- Display stock status as **In Stock**, **Low Stock**, or **Out of Stock**.
+
+</details>
+
+<details>
+<summary><strong>Supplier management</strong></summary>
+
+- Create, view, search, update, and delete supplier records.
+- Store contact person, phone, email, and address.
+- Keep supplier information linked to products and purchase orders.
+
+</details>
+
+<details>
+<summary><strong>Purchase-order management</strong></summary>
+
+- Create purchase orders with one or more product line items.
+- Select a supplier, warehouse, expected date, and order status.
+- Update Draft or Ordered purchase orders.
+- Receive an Ordered purchase order into warehouse stock.
+- Record stock movements when items are received.
+- Prevent a purchase order from being received more than once.
+- Retain received orders for audit history.
+
+</details>
+
+---
+
+## Application Preview
+
+The interface is organised around five workspace sections:
+
+1. **Overview** — dashboard metrics, recent activity, and low-stock alerts.
+2. **Products** — product catalogue and product details.
+3. **Inventory** — stock levels and stock adjustments.
+4. **Suppliers** — supplier records and contact details.
+5. **Purchase Orders** — order creation, updates, and receiving.
+
+---
 
 ## Architecture
 
-The browser renders the React application. Its service modules send HTTP requests to the Spring Boot API. Controllers validate and route requests to services; services apply business rules and use Spring Data repositories to read and update MySQL through Hibernate/JPA.
+The application uses a React frontend connected to a Spring Boot REST API. The backend separates request handling, business logic, and database access into layers.
 
-```text
-React pages and components
-          │ fetch /api/...
-          ▼
-Spring REST controllers → Services → Spring Data repositories
-                                           │ JPA / Hibernate
-                                           ▼
-                                         MySQL
+```mermaid
+flowchart TB
+    U[User] --> FE[React Frontend]
+    FE -->|HTTP / JSON| API[Spring Boot REST API]
+    API --> C[Controllers]
+    C --> S[Services]
+    S --> R[Spring Data JPA Repositories]
+    R --> ORM[Hibernate / JPA]
+    ORM --> DB[(H2 Demo Database<br/>or MySQL)]
+    DB --> ORM
+    ORM --> R
+    R --> S
+    S --> C
+    C -->|JSON response| FE
+    FE --> U
 ```
 
-### Folder structure
+### Backend request lifecycle
+
+| Layer | Responsibility |
+|---|---|
+| Controller | Receives HTTP requests and routes them to the relevant service |
+| Service | Applies application rules, validation-dependent operations, and transaction handling |
+| Repository | Reads and writes entities through Spring Data JPA |
+| Entity | Represents database records and relationships |
+| DTO | Defines the request and response data exchanged through the API |
+
+### Frontend communication
+
+- React pages call functions from the service modules.
+- The shared API client uses the browser Fetch API to send HTTP requests.
+- During local development, Vite forwards `/api` requests to the Spring Boot server.
+- The backend returns JSON responses.
+- The frontend displays returned data and readable error messages.
+
+---
+
+## Application Workflow
+
+### Purchase-order receiving workflow
+
+```mermaid
+flowchart TD
+    A[Create purchase order] --> B[Choose supplier and products]
+    B --> C[Set quantities and warehouse]
+    C --> D[Save as Draft or Ordered]
+    D --> E{Is the order Ordered?}
+    E -- No --> F[Keep or update the order]
+    E -- Yes --> G[Receive order]
+    G --> H[Add received quantities to warehouse stock]
+    H --> I[Create stock movement records]
+    I --> J[Mark order as Received]
+    J --> K[Dashboard reflects updated data]
+```
+
+Receiving an order is handled in a database transaction. The stock updates, movement records, and order status change are committed together. An order that is not in the **Ordered** state cannot be received, and a received order cannot be received again.
+
+### Inventory status
+
+| Status | Rule |
+|---|---|
+| Out of Stock | Available quantity is 0 or less |
+| Low Stock | Available quantity is greater than 0 and less than or equal to the product's minimum stock |
+| In Stock | Available quantity is greater than the product's minimum stock |
+
+---
+
+## Technology Stack
+
+| Technology | Usage |
+|---|---|
+| React 18 | Builds the frontend interface |
+| JavaScript | Frontend application logic |
+| React Router | Handles frontend page navigation |
+| Vite | Frontend development server and build tool |
+| Java 21 | Main backend programming language |
+| Spring Boot 3 | Backend application framework |
+| Spring Web | REST API and HTTP request handling |
+| Spring Data JPA | Repository and database access |
+| Hibernate | JPA implementation and object-relational mapping |
+| Jakarta Bean Validation | Validates incoming request data |
+| H2 Database | In-memory database for the default demo profile |
+| MySQL 8+ | Persistent database configuration |
+| Maven | Backend dependency management and build |
+
+---
+
+## Project Structure
 
 ```text
-inventory-frontend/
-├── src/
-│   ├── components/       Shared dialogs, loading/error states and badges
-│   ├── hooks/            Async data-loading hook
-│   ├── layouts/          Responsive sidebar and application shell
-│   ├── pages/            Dashboard, products, inventory, suppliers, purchase orders
-│   ├── services/         Fetch API clients for backend resources
-│   └── utils/            Shared formatting and stock-status helpers
+SupplyTrack/
+├── src/                              # React frontend
+│   ├── components/                   # Shared UI components
+│   ├── hooks/                        # Reusable React hooks
+│   ├── layouts/                      # Application layout and navigation
+│   ├── pages/                        # Dashboard and feature pages
+│   │   ├── Dashboard.jsx
+│   │   ├── Products.jsx
+│   │   ├── Inventory.jsx
+│   │   ├── Suppliers.jsx
+│   │   └── PurchaseOrders.jsx
+│   ├── services/                     # Frontend API service modules
+│   ├── utils/                        # Formatting helpers
+│   ├── App.jsx                       # Frontend routes
+│   └── main.jsx                      # React entry point
+│
 ├── backend/
 │   ├── src/main/java/com/maestro/inventory/
-│   │   ├── config/       CORS configuration
-│   │   ├── controller/  REST endpoints
-│   │   ├── dto/          Validated request and response objects
-│   │   ├── entity/       JPA database entities
-│   │   ├── exception/    API errors and exception mapping
-│   │   ├── repository/   Spring Data database access
-│   │   └── service/      Business rules and transactions
-│   └── src/main/resources/application.properties
+│   │   ├── config/                   # CORS and demo data setup
+│   │   ├── controller/               # REST controllers
+│   │   ├── dto/                      # API request and response objects
+│   │   ├── entity/                   # JPA entities
+│   │   ├── exception/                # API exception handling
+│   │   ├── repository/               # Spring Data repositories
+│   │   ├── service/                  # Business logic
+│   │   └── InventoryApplication.java # Spring Boot entry point
+│   └── src/main/resources/
+│       ├── application.properties
+│       └── application-demo.properties
+│
 ├── index.html
-└── vite.config.js
+├── package.json
+├── vite.config.js
+└── README.md
 ```
 
-## Database configuration
+---
+
+## Database Configuration
+
+The project includes **two database configurations**.
+
+| Mode | Database | Details |
+|---|---|---|
+| Default demo mode | H2 | In-memory database; demo profile is enabled by default and sample records are seeded |
+| Persistent mode | MySQL 8+ | Uses the MySQL connection configured in `application.properties` |
+
+### Default demo mode — H2
+
+The project sets `spring.profiles.default=demo`. When no active Spring profile is supplied, the demo profile uses an in-memory H2 database and loads sample suppliers, products, stock records, and purchase orders.
+
+Start the backend normally to use this mode:
+
+```bash
+cd backend
+mvn spring-boot:run
+```
+
+Because H2 is in-memory, its data is temporary and is reset when the application stops.
+
+### Persistent mode — MySQL
+
+To use MySQL instead:
 
 1. Install and start MySQL 8 or later.
-2. Create the database (the JDBC setting also creates it when the database user has permission):
+2. Create the database:
 
    ```sql
    CREATE DATABASE maestro_inventory;
    ```
 
-3. Configure the database user before starting the backend. In PowerShell, for example:
+3. Set the database credentials in the terminal. Do not commit real passwords.
+
+   **PowerShell:**
 
    ```powershell
    $env:DB_USERNAME = "root"
-   $env:DB_PASSWORD = Read-Host "MySQL password"
+   $env:DB_PASSWORD = "your_mysql_password"
    ```
 
-Spring Boot connects to `jdbc:mysql://localhost:3306/maestro_inventory`. The username defaults to `root`; the password must be supplied through `DB_PASSWORD`. The application does not create the database itself. `spring.jpa.hibernate.ddl-auto=update` creates/updates tables inside the existing database from the entities, and `spring.jpa.show-sql=true` logs generated SQL for learning and local verification. Use a migration tool such as Flyway and a controlled schema migration process before production deployment. Never commit database credentials.
+   **macOS / Linux:**
 
-No sample rows are inserted automatically. A new database starts empty, and dashboard values are calculated from stored products, stock records, suppliers, purchase orders and stock movements.
+   ```bash
+   export DB_USERNAME=root
+   export DB_PASSWORD='your_mysql_password'
+   ```
 
-## Run locally
+4. Start Spring Boot with a non-demo active profile so the MySQL settings in `application.properties` are used:
 
-Prerequisites: JDK 21, Maven 3.9+, Node.js 20+, npm, and a running MySQL server.
+   ```bash
+   mvn spring-boot:run -Dspring-boot.run.profiles=mysql
+   ```
 
-Open two terminals from the project root.
+The configured connection URL is:
 
-**Terminal 1 — backend:**
+```text
+jdbc:mysql://localhost:3306/maestro_inventory
+```
 
-```powershell
-$env:DB_USERNAME = "root"
-$env:DB_PASSWORD = Read-Host "MySQL password"
+The JPA setting `spring.jpa.hibernate.ddl-auto=update` updates the local development schema based on the entity classes. For production use, use a reviewed database migration process and secure secret management.
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+Install the following:
+
+- JDK 21
+- Maven 3.9+
+- Node.js 20+
+- npm
+- MySQL 8+ only if using persistent MySQL mode
+
+### 1. Clone the repository
+
+```bash
+git clone <your-repository-url>
+cd <your-project-folder>
+```
+
+### 2. Start the backend
+
+The default configuration uses the H2 demo profile:
+
+```bash
 cd backend
+mvn clean test
 mvn spring-boot:run
 ```
 
-The API listens on `http://localhost:8080`.
+The backend starts at:
 
-**Terminal 2 — frontend:**
+```text
+http://localhost:8080
+```
 
-```powershell
+### 3. Start the frontend
+
+Open a second terminal from the project root:
+
+```bash
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. Vite forwards `/api` requests to the backend at port 8080. For a different API host, set `VITE_API_BASE_URL` before starting/building the frontend.
+Vite starts the frontend at:
 
-## Implemented functionality
+```text
+http://localhost:5173
+```
 
-- **Dashboard:** product count, total available stock, low-stock count, supplier count, purchase-order count, pending-order count, recent stock movements and stock by warehouse.
-- **Products:** create, list, search, category-filter, update and delete; SKU uniqueness, supplier association, unit price, minimum stock and opening stock.
-- **Suppliers:** create, list, search, update and delete; deletion is rejected when a product or order still references the supplier.
-- **Inventory:** view stock by product/warehouse and make validated stock-in/stock-out adjustments. Adjustments are recorded as stock movements.
-- **Purchase orders:** create, list, update, delete unreceived orders, track Draft/Ordered/Received/Cancelled status, and receive an ordered purchase order. Receiving updates the corresponding warehouse stock and records movements in one database transaction; an order cannot be received twice.
-- **Validation and errors:** invalid requests return an HTTP error with a readable message. The frontend displays server and connectivity errors instead of substituting mock data.
+Open the displayed local URL in your browser. During development, Vite proxies `/api` requests to the backend at `http://localhost:8080`.
 
-There is currently no user authentication or authorization. The app is intended for local development and must not be exposed as a production service until access control is implemented.
+### 4. Create a production frontend build
 
-## REST API
+From the project root:
 
-All endpoints are relative to `http://localhost:8080`.
+```bash
+npm run build
+```
 
-| Method | Endpoint | Purpose |
+The generated frontend build is placed in `dist/`.
+
+<details>
+<summary><strong>Useful commands</strong></summary>
+
+| Task | Command |
+|---|---|
+| Install frontend dependencies | `npm install` |
+| Run frontend development server | `npm run dev` |
+| Build frontend | `npm run build` |
+| Run backend tests | `mvn -f backend/pom.xml test` |
+| Start backend | `cd backend && mvn spring-boot:run` |
+| Start backend with MySQL configuration | `cd backend && mvn spring-boot:run -Dspring-boot.run.profiles=mysql` |
+
+</details>
+
+---
+
+## REST API Reference
+
+Base URL:
+
+```text
+http://localhost:8080
+```
+
+### Dashboard
+
+| Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/dashboard/summary` | Database-derived dashboard metrics and recent activity |
-| `GET` | `/api/products?search=&category=` | List/search/filter products |
-| `GET` | `/api/products/{id}` | Get one product |
-| `POST` | `/api/products` | Create product and optional opening stock |
-| `PUT` | `/api/products/{id}` | Update product details |
-| `DELETE` | `/api/products/{id}` | Delete product when it has no purchase-order history |
+| `GET` | `/api/dashboard/summary` | Returns dashboard metrics, low-stock items, and recent activity |
+
+### Products
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/products` | List products; supports optional `search` and `category` parameters |
+| `GET` | `/api/products/{id}` | Get a product by ID |
+| `POST` | `/api/products` | Create a product |
+| `PUT` | `/api/products/{id}` | Update a product |
+| `DELETE` | `/api/products/{id}` | Delete a product when it is not restricted by purchase-order history |
+
+### Suppliers
+
+| Method | Endpoint | Description |
+|---|---|---|
 | `GET` | `/api/suppliers` | List suppliers |
-| `GET` | `/api/suppliers/{id}` | Get one supplier |
-| `POST` | `/api/suppliers` | Create supplier |
-| `PUT` | `/api/suppliers/{id}` | Update supplier |
-| `DELETE` | `/api/suppliers/{id}` | Delete an unreferenced supplier |
-| `GET` | `/api/inventory` | List inventory by product and warehouse |
-| `POST` | `/api/inventory/{id}/adjust` | Adjust stock with `{"type":"IN","quantity":5}` or `"OUT"` |
-| `GET` | `/api/purchase-orders` | List purchase orders and line items |
-| `GET` | `/api/purchase-orders/{id}` | Get one purchase order |
-| `POST` | `/api/purchase-orders` | Create a purchase order with item lines |
-| `PUT` | `/api/purchase-orders/{id}` | Update a Draft or Ordered purchase order |
-| `POST` | `/api/purchase-orders/{id}/receive` | Receive an Ordered purchase order into stock |
+| `GET` | `/api/suppliers/{id}` | Get a supplier by ID |
+| `POST` | `/api/suppliers` | Create a supplier |
+| `PUT` | `/api/suppliers/{id}` | Update a supplier |
+| `DELETE` | `/api/suppliers/{id}` | Delete a supplier when no database relationship prevents it |
+
+### Inventory
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/inventory` | List inventory records by product and warehouse |
+| `POST` | `/api/inventory/{id}/adjust` | Record a stock-in or stock-out adjustment |
+
+Example adjustment request:
+
+```json
+{
+  "type": "IN",
+  "quantity": 5
+}
+```
+
+Use `"OUT"` for a stock-out adjustment.
+
+### Purchase Orders
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/purchase-orders` | List purchase orders |
+| `GET` | `/api/purchase-orders/{id}` | Get a purchase order |
+| `POST` | `/api/purchase-orders` | Create a purchase order |
+| `PUT` | `/api/purchase-orders/{id}` | Update an editable purchase order |
+| `POST` | `/api/purchase-orders/{id}/receive` | Receive an Ordered purchase order |
 | `DELETE` | `/api/purchase-orders/{id}` | Delete an unreceived purchase order |
 
-Successful creates return `201 Created`; deletes return `204 No Content`; missing resources return `404`; validation errors return `400`; duplicate/restricted operations return `409`.
-
-### Example purchase order request
+### Example purchase-order request
 
 ```json
 {
   "supplierId": 1,
   "status": "ORDERED",
-  "expectedDate": "2026-12-01",
+  "expectedDate": "2026-12-15",
   "warehouse": "Main Warehouse",
   "notes": "Deliver during business hours",
   "items": [
-    { "productId": 1, "quantity": 12, "unitPrice": 850.00 }
+    {
+      "productId": 1,
+      "quantity": 12,
+      "unitPrice": 850.00
+    }
   ]
 }
 ```
 
-## Application workflow
+### Common HTTP response codes
 
-1. Add supplier records and products.
-2. Enter each product's price, minimum stock, supplier and (optionally) opening quantity/location.
-3. Use **Inventory** to review stock and record manual receipts or issues.
-4. Create a purchase order, select supplier and products, then mark the order **Ordered**.
-5. When the delivery arrives, select **Receive**. The server increments stock at the selected warehouse, saves stock-movement records and marks the order **Received** atomically.
-6. The dashboard reads current values and movement history from MySQL.
+| Code | Meaning |
+|---|---|
+| `200 OK` | Request completed successfully |
+| `201 Created` | Resource created successfully |
+| `204 No Content` | Resource deleted successfully |
+| `400 Bad Request` | Request validation failed or input is invalid |
+| `404 Not Found` | Requested resource does not exist |
+| `409 Conflict` | Operation conflicts with existing data or business rules |
 
-## Build checks
+---
 
-```powershell
-npm run build
-mvn -f backend\pom.xml clean test
+## Validation and Error Handling
+
+- Incoming request DTOs use Jakarta Bean Validation.
+- Duplicate product SKUs are rejected.
+- Stock adjustments cannot reduce available stock below zero.
+- Only Draft or Ordered purchase orders can be edited.
+- Only Ordered purchase orders can be received.
+- Received purchase orders cannot be received again or deleted.
+- The backend maps common exceptions to readable JSON error responses.
+- The frontend displays API and connectivity errors instead of silently replacing them with mock values.
+
+---
+
+## Testing
+
+The backend includes a service-level test for purchase-order receiving behavior.
+
+Run the backend tests:
+
+```bash
+mvn -f backend/pom.xml clean test
 ```
 
+The test checks that receiving an Ordered purchase order updates inventory and marks the order as Received, and that an already received order cannot be received again.
+
+Build the frontend:
+
+```bash
+npm run build
+```
+
+---
+
+## Known Limitations
+
+- **Authentication and authorization are not implemented.** The current application does not provide user login or role-based access control.
+- The default H2 demo database is in-memory; its data does not persist after the application stops.
+- MySQL mode requires a separately running MySQL server and valid credentials.
+- The project uses Hibernate schema auto-update for local development. A production deployment should use controlled database migrations.
+- The application should not be exposed as a production service until authentication, authorization, deployment security, and production database configuration are implemented.
+
+---
+
+<div align="center">
+
+**SupplyTrack**  
+*Inventory & Procurement Management System*
+
+</div>
